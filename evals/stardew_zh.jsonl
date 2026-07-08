@@ -1,0 +1,10 @@
+{"id": "q001", "question": "第一年春天怎么赚钱？", "intent": "guide", "entities": [], "season": "春季", "expected_keywords": ["防风草", "采集", "鱼", "金币", "作物"], "notes": "攻略型，dense+section 为主"}
+{"id": "q002", "question": "阿比盖尔最喜欢什么礼物？", "intent": "fact", "entities": ["阿比盖尔"], "expected_keywords": ["紫水晶", "南瓜", "炸弹", "最爱"], "notes": "事实型，entity/table/graph 命中 loves_gift"}
+{"id": "q003", "question": "雨天鲶鱼在哪里钓？", "intent": "fact", "entities": ["鲶鱼"], "weather": "雨天", "expected_keywords": ["河流", "雨天", "春季", "秋季"], "notes": "table_row 结构化命中 location/weather"}
+{"id": "q004", "question": "社区中心春季采集包需要什么？", "intent": "fact", "entities": ["社区中心", "春季采集包"], "expected_keywords": ["黄水仙", "韭葱", "野山葵", "蒲公英"], "notes": "bundle 需求，table/graph"}
+{"id": "q005", "question": "草莓几天成熟？", "intent": "fact", "entities": ["草莓"], "expected_keywords": ["8天", "成熟", "天数"], "notes": "事实型数值，table_row"}
+{"id": "q006", "question": "新手前期优先升级什么工具？", "intent": "guide", "entities": [], "expected_keywords": ["镐", "斧", "洒水壶", "升级", "铜"], "notes": "攻略型 dense"}
+{"id": "q007", "question": "哪些春季能获得的东西适合送给阿比盖尔？", "intent": "multi_hop", "entities": ["阿比盖尔"], "season": "春季", "expected_keywords": ["紫水晶", "春季", "礼物"], "notes": "多跳：季节×喜爱礼物，graph path"}
+{"id": "q008", "question": "那雨天呢？", "intent": "followup", "entities": [], "weather": "雨天", "expected_keywords": [], "notes": "追问，需 memory resolve 补全上一轮实体"}
+{"id": "q009", "question": "鹈鹕镇有哪些单身可结婚的NPC？", "intent": "fact", "entities": ["鹈鹕镇"], "expected_keywords": ["阿比盖尔", "结婚", "单身"], "notes": "实体枚举"}
+{"id": "q010", "question": "矿洞多少层能拿到滑梯？", "intent": "fact", "entities": ["矿洞"], "expected_keywords": ["层", "电梯", "奖励"], "notes": "事实型，section/table"}
