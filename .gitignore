@@ -1,0 +1,50 @@
+# ── Python ──
+__pycache__/
+*.py[cod]
+*.egg-info/
+.eggs/
+build/
+dist/
+*.sqlite
+*.sqlite-*
+
+# ── 虚拟环境 ──
+.venv/
+venv/
+
+# ── 密钥 / 凭证（含 API Key，绝不入库） ──
+.env
+configs/llm.yaml
+configs/*.key
+
+# ── 操作系统产物 ──
+.DS_Store
+Thumbs.db
+Desktop.ini
+
+# ── 编辑器 / IDE ──
+.ipynb_checkpoints/
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# ── 构建数据产物（全部由 build 命令重新生成，体积巨大 ~800MB） ──
+data/kb/*/snapshots/
+data/kb/*/indexes/
+data/kb/*/*.jsonl
+data/kb/*/*.json
+data/kb/*/manifest.json
+data/kb/*/checksums.json
+data/kb/*/build_report.md
+data/kb/*/config_snapshot.yaml
+data/memory/
+data/logs/
+
+# ── 运行时缓存 ──
+.gradio/
+.sisyphus/
+
+# ── 开发旧计划 ──
+plan/

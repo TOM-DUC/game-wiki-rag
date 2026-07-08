@@ -1,0 +1,24 @@
+# 复制为 configs/llm.yaml 后填入密钥即可。UI 只读地展示状态，不在界面里填 key。
+# 取值优先级（高→低）：本文件 > 环境变量(DEEPSEEK_*/OPENAI_*) > 代码默认。
+# 加载时会打印每项的来源（yaml / env:KEY / default），便于排查。
+llm:
+  api_key: "sk-你的密钥"
+  base_url: "https://api.deepseek.com"
+  model: "deepseek-v4-flash"          # 或 deepseek-v4-pro
+  temperature: 0.2
+
+  # —— 问题一/长度 —— 单次回复上限；长答案由提示词让模型自行决定详略，
+  # 这里只设上限，触顶会自动「续写」拼接（见 max_continue）。
+  max_tokens: 8192
+  max_continue: 3
+
+  # —— thinking 模式（DeepSeek V4 默认开启）——
+  # thinking 留空＝用模型默认；显式 true/false 可强制开/关。
+  # 注意：开启 thinking 且使用工具时，reasoning_content 会按官方要求自动回传。
+  # thinking: true
+  # reasoning_effort: high            # high / max
+
+  # —— 问题一/熔断 与 检索预算 ——
+  max_agent_steps: 12                  # 多跳检索最大步数
+  time_budget_s: 90                    # 单轮检索时间预算（秒）
+  max_no_tool_calls: 3                 # 连续多少次拿不到原生 tool_calls 即回退确定性检索

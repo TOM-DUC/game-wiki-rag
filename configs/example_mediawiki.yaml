@@ -1,0 +1,96 @@
+# 通用 MediaWiki 模板 —— 用于把框架迁移到「其它游戏」的 MediaWiki 站点。
+# 星露谷请用 configs/stardew_zh.yaml；本文件仅作迁移示例骨架。
+#
+# 使用方法：
+#   1. 复制本文件为 configs/<your_game>.yaml
+#   2. 改 project.id / source.base_url / source.api_endpoint / entry_page
+#   3. 视站点语言调整 discovery.exclude_title_patterns（命名空间前缀）
+#   4. 运行： game-rag build --config configs/<your_game>.yaml
+#
+# 如何确认 api_endpoint：浏览器打开 <base_url>/api.php 或
+# <base_url>/mediawiki/api.php，能返回 API 帮助页的即为正确路径。
+
+project:
+  id: example_game
+  name: Example Game Wiki
+  language: zh
+  domain: game_wiki
+
+source:
+  type: mediawiki
+  base_url: https://zh.stardewvalleywiki.com
+  entry_page: 首页
+  api_endpoint: /api.php
+
+discovery:
+  mode: full
+  use_allpages: true
+  use_categorymembers: true
+  use_internal_links: true
+  namespaces:
+    include: [0]
+  exclude_title_patterns:
+    - "^User:"
+    - "^Talk:"
+    - "^File:"
+    - "^Template:"
+    - "^Category:"
+    - "^Help:"
+    - "^Special:"
+  max_pages: 300        # 迁移验证时可设小一些，做小规模 smoke build
+
+fetch:
+  save_html: true
+  save_wikitext: true
+  save_revision: true
+  delay_seconds: 1.0
+  user_agent: "GameWikiRAG/0.2 (contact@example.com)"
+  maxlag: 5
+  max_retries: 3
+
+parse:
+  keep_sections: true
+  keep_tables: true
+  keep_infobox: true
+  keep_links: true
+
+graph:
+  enabled: true
+  store: sqlite
+
+chunk:
+  strategies: [section, table_row, entity_card]
+  max_tokens: 450
+  overlap_tokens: 80
+
+index:
+  vector:
+    enabled: true
+    store: chroma
+    embedding_model: BAAI/bge-m3
+  fulltext:
+    enabled: true
+    store: sqlite_fts5
+  graph:
+    enabled: true
+    store: sqlite
+
+retrieval:
+  top_k_dense: 30
+  top_k_fts: 30
+  top_k_graph: 20
+  top_k_table: 20
+  rrf_k: 60
+  final_top_k: 8
+  rerank_enabled: true
+  reranker_model: BAAI/bge-reranker-v2-m3
+  context_token_budget: 3000
+
+memory:
+  store: local_json
+  isolate_by_conversation: true
+  active_entity_decay: 0.85
+  max_active_entities: 6
+
+output:
+  dir: data/kb/example_game

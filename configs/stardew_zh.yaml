@@ -1,0 +1,209 @@
+# 星露谷物语中文 Wiki —— 全量构建配置
+#
+# 数据源：官方星露谷中文维基
+#   主站： https://zh.stardewvalleywiki.com/
+#   API ： https://zh.stardewvalleywiki.com/mediawiki/api.php
+# 约 2000+ 条目，内容遵循 CC BY-NC-SA 3.0。
+
+project:
+  id: stardew_zh
+  name: 星露谷物语中文维基
+  language: zh
+  domain: game_wiki
+
+source:
+  type: mediawiki
+  base_url: https://zh.stardewvalleywiki.com
+  entry_page: Stardew Valley Wiki          # 站点主页
+  api_endpoint: /mediawiki/api.php         # 官方 Wiki API 路径
+
+discovery:
+  mode: full
+  use_allpages: true                  # 命名空间 0 全量枚举
+  use_categorymembers: true           # 核心分类补全
+  use_internal_links: true            # 从主页 BFS 补全
+  namespaces:
+    include: [0]                       # 仅主命名空间（正文条目）
+  seed_categories:
+    # NPC / 角色
+    - NPC
+    - 可结婚对象
+    - 角色
+    # 农作物 / 作物
+    - 农作物
+    - 春季作物
+    - 夏季作物
+    - 秋季作物
+    - 冬季作物
+    - 果树
+    - 巨型作物
+    - 跨季节作物
+    # 鱼
+    - 鱼
+    - 河鱼
+    - 海鱼
+    - 湖鱼
+    - 池塘鱼
+    - 蟹笼鱼类
+    - 传奇鱼
+    - 春季的鱼
+    - 夏季的鱼
+    - 秋季的鱼
+    - 冬季的鱼
+    - 矿井的鱼
+    - 沙漠鱼类
+    - 姜岛鱼类
+    # 矿物 / 宝石 / 古物
+    - 矿物
+    - 宝石
+    - 古物
+    - 可采集矿物
+    - 晶球
+    - 晶球矿物
+    # 工具 / 武器
+    - 工具
+    - 武器
+    - 剑
+    - 匕首
+    - 棍棒
+    - 弹弓
+    # 烹饪
+    - 烹饪
+    - 菜品
+    - 配料
+    - 食谱
+    # 工匠物品 / 动物制品
+    - 工匠物品
+    - 动物制品
+    # 采集 / 觅食
+    - 采集
+    - 春季采集
+    - 夏季采集
+    - 秋季采集
+    - 冬季采集
+    - 春季觅食
+    - 夏季觅食
+    - 秋季觅食
+    - 冬季觅食
+    - 沙滩采集
+    - 沙漠采集
+    - 矿井采集
+    - 岛屿采集
+    # 家具 / 装潢
+    - 家具
+    - 装潢
+    # 动物
+    - 动物
+    - 畜棚动物
+    - 鸡舍动物
+    # 建筑
+    - 建筑
+    - 农场建筑
+    # 地点
+    - 地点
+    - 城镇地点
+    - 森林地点
+    - 沙滩地点
+    - 沙漠地点
+    - 深山地点
+    - 岛屿地点
+    # 节日
+    - 节日
+    - 春季节日
+    - 夏季节日
+    - 秋季节日
+    - 冬季节日
+    # 怪物
+    - 怪物
+    - 怪物战利品
+    # 可穿戴
+    - 帽子
+    - 鞋类
+    - 戒指
+    - 饰品
+    - 可穿戴物品
+    # 其他
+    - 肥料
+    - 种子
+    - 树
+    - 树苗
+    - 收集包
+    - 成就
+    - 秘密
+    - 迷你游戏
+  exclude_title_patterns:
+    - "^用户:"
+    - "^用户讨论:"
+    - "^讨论:"
+    - "^文件:"
+    - "^File:"
+    - "^模板:"
+    - "^Template:"
+    - "^分类:"
+    - "^Category:"
+    - "^帮助:"
+    - "^Help:"
+    - "^MediaWiki:"
+    - "^特殊:"
+    - "^Special:"
+  max_link_crawl_depth: 2
+  max_pages: 0                         # 0 = 不限（全量）
+
+fetch:
+  save_html: true
+  save_wikitext: true
+  save_revision: true
+  delay_seconds: 0.3
+  user_agent: "GameWikiRAG/0.2 (contact@example.com)"
+  maxlag: 5
+  max_retries: 3
+
+parse:
+  keep_sections: true
+  keep_tables: true
+  keep_infobox: true
+  keep_links: true
+
+graph:
+  enabled: true
+  store: sqlite
+
+chunk:
+  strategies:
+    - section
+    - table_row
+    - entity_card
+  max_tokens: 450
+  overlap_tokens: 80
+
+index:
+  vector:
+    enabled: true
+    store: auto
+    embedding_model: auto
+  fulltext:
+    enabled: true
+    store: sqlite_fts5
+  graph:
+    enabled: true
+    store: sqlite
+
+retrieval:
+  top_k_dense: 30
+  top_k_fts: 30
+  top_k_graph: 20
+  top_k_table: 20
+  rrf_k: 60
+  final_top_k: 8
+  rerank_enabled: true
+  reranker_model: auto
+  context_token_budget: 3000
+
+memory:
+  store: local_json
+  isolate_by_conversation: true
+  active_entity_decay: 0.85
+  max_active_entities: 6
+
+output:
+  dir: data/kb/stardew_zh
