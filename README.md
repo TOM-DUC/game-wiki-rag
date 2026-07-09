@@ -28,7 +28,8 @@
 | 💬 **对话记忆** | 带衰减的活跃实体记忆 + LLM 查询改写，追问自动联想上文 |
 | 🔧 **纠错与澄清** | 中文同音字纠错（艾米莉/艾米丽）+ 歧义时动态追问确认 |
 | 📉 **优雅降级** | 无 LLM / 无 GPU / 无网络时自动回退确定性检索，全链路可运行 |
-| 🔬 **可观测** | tool_calls + 检索 trace 全写入日志，UI 包含 Debug 标签页 |
+| 🔬 **可观测** | tool_calls + 检索 trace 全写入日志，UI 包含 Debug 标签页；接入 **Langfuse** 全链路追踪（一次问答=一条 trace，含检索/工具/LLM token 用量）|
+| 📊 **量化评测** | **deepeval** LLM-as-a-judge（faithfulness / answer relevancy / contextual relevancy 等）+ 离线关键词/意图基线，评分可回灌 Langfuse |
 | 🚀 **加载锁** | 模型进程级单例 + 双重检查锁，杜绝重复加载 |
 
 ---
@@ -68,6 +69,7 @@
 | `game_rag_nlu` | 意图识别 / 模糊纠错 / 动态澄清 |
 | `game_rag_common` | 计时、日志、LLM 配置 |
 | `game_rag_agent` | 编排层 + agentic 多跳（预算收敛 + 域约束） |
+| `game_rag_obs` | 可观测层：Langfuse 全链路追踪适配（缺失/未配置自动 no-op） |
 | `game_rag_cli` | 命令行入口 `game-rag` |
 
 ---
@@ -140,6 +142,60 @@ game-rag demo --kb data/kb/stardew_zh
 ```
 
 浏览器打开 `http://localhost:7860` 即可对话。
+
+---
+
+## 📊 可观测与量化评测
+
+### Langfuse 全链路追踪
+
+安装并配置 key 后**自动开启**（未装或未配置则静默 no-op，主流程零感知）：
+
+```bash
+pip install -e ".[obs]"
+# 在 .env 填入：
+#   LANGFUSE_PUBLIC_KEY / LANGFUSE_SECRET_KEY / LANGFUSE_HOST
+```
+
+一次问答即形成一条 trace，自动嵌套成完整调用树：
+
+```
+agent.answer                （根：会话 session_id、最终答案、总耗时）
+├─ retrieve                 （检索：命中页面、intent、context 规模）
+├─ tool.search_kb / …       （每次 function-calling 工具调用的入参与观察）
+└─ llm.chat_with_tools      （每次 LLM 调用：model、消息、输出、token 用量）
+```
+
+无需改业务代码：追踪注入在 LLM 客户端层（`game_rag_agent/llm.py`）、检索层
+（`retriever.py`）、工具层（`tool_agent.py`）与编排层（`agent.py`），统一经
+`game_rag_obs` 适配，异常与缺失依赖全部被吞掉，绝不影响问答。
+
+### deepeval 量化质量分
+
+用 LLM-as-a-judge 打出可对比的质量指标，**复用项目 DeepSeek key 当评判模型**
+（无需额外 OpenAI key）：
+
+```bash
+pip install -e ".[eval]"
+
+# 全量：真实多跳问答 + deepeval 指标
+python evals/run_deepeval.py --kb data/kb/stardew_zh
+
+# 仅检索侧指标（省 token）
+python evals/run_deepeval.py --kb data/kb/stardew_zh --mode retriever
+
+# 只跑离线确定性基线（无需任何 key / deepeval）
+python evals/run_deepeval.py --kb data/kb/stardew_zh --baseline-only
+```
+
+指标覆盖检索侧（contextual relevancy / precision* / recall*）与生成侧
+（answer relevancy / faithfulness），`*` 号项需数据集提供 `expected_output`，
+缺省自动跳过；另附离线关键词命中率与意图准确率作零依赖基线。报告写入
+`data/logs/deepeval_report.json`；若同时启用 Langfuse，每条用例的分数会
+**回灌到对应问答 trace**，即可在看板「按 faithfulness 筛差样本 → 下钻看它的
+检索与工具轨迹」。
+
+> 旧的轻量评测 `evals/run_eval.py`（关键词命中率）保留，作为最快回归入口。
 
 ---
 
@@ -235,8 +291,6 @@ game-rag demo --kb data/kb/stardew_zh
 - 带衰减的活跃实体记忆
 - 对话式查询改写（LLM + 规则兜底）
 - 指代/省略消解 + 季节约束跨轮继承
-
-> 详见 [`docs/TECHNIQUES.md`](docs/TECHNIQUES.md)
 
 ---
 
