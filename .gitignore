@@ -46,5 +46,11 @@ data/logs/
 .gradio/
 .sisyphus/
 
+# ── 临时文件 ──
+tmp_*.py
+
+# ── deepeval 缓存 ──
+.deepeval/
+
 # ── 开发旧计划 ──
 plan/
