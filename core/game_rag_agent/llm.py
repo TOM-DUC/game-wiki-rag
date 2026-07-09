@@ -264,46 +264,94 @@ class OpenAIClient(BaseLLMClient):
     def _prepare_messages(self, messages: list[dict]) -> list[dict]:
         return messages
 
+    # ---- Langfuse 追踪辅助（无 langfuse / 未配置时全 no-op）---- #
+    @staticmethod
+    def _extract_usage(resp: Any) -> Optional[dict[str, int]]:
+        """从 SDK 响应对象或 HTTP dict 里提取 token 用量，规整为 v3 usage_details。"""
+        u = resp.get("usage") if isinstance(resp, dict) else getattr(
+            resp, "usage", None)
+        if not u:
+            return None
+        get = (lambda k: u.get(k)) if isinstance(u, dict) else (
+            lambda k: getattr(u, k, None))
+        pt, ct, tt = get("prompt_tokens"), get("completion_tokens"), \
+            get("total_tokens")
+        if pt is None and ct is None and tt is None:
+            return None
+        out: dict[str, int] = {}
+        if pt is not None:
+            out["input_tokens"] = int(pt)
+        if ct is not None:
+            out["output_tokens"] = int(ct)
+        if tt is not None:
+            out["total_tokens"] = int(tt)
+        return out or None
+
     def _complete_once(self, messages: list[dict]) -> tuple[str, str]:
         msgs = self._prepare_messages(messages)
-        try:
-            from openai import OpenAI
-        except ImportError:
-            return self._http_once(msgs)
-        try:
-            client = OpenAI(api_key=self.cfg.api_key, base_url=self.cfg.base_url)
-            resp = client.chat.completions.create(
-                model=self.cfg.model, messages=msgs,
-                temperature=self.cfg.temperature,
-                max_tokens=self.cfg.max_tokens,
-                extra_body=self._extra_body() or None)
-            choice = resp.choices[0]
-            return (choice.message.content or "", choice.finish_reason or "")
-        except Exception as e:  # SDK/网络错误统一上抛 LLMError
-            raise LLMError(f"chat 调用失败：{e}") from e
+        from game_rag_obs import get_tracer
+        with get_tracer().generation(
+                "llm.chat", model=self.cfg.model, input=msgs) as gen:
+            try:
+                from openai import OpenAI
+            except ImportError:
+                text, finish, usage = self._http_once(msgs, _with_usage=True)
+                gen.update(output=text, usage=usage)
+                return text, finish
+            try:
+                client = OpenAI(api_key=self.cfg.api_key,
+                                base_url=self.cfg.base_url)
+                resp = client.chat.completions.create(
+                    model=self.cfg.model, messages=msgs,
+                    temperature=self.cfg.temperature,
+                    max_tokens=self.cfg.max_tokens,
+                    extra_body=self._extra_body() or None)
+                choice = resp.choices[0]
+                text = choice.message.content or ""
+                gen.update(output=text, usage=self._extract_usage(resp))
+                return (text, choice.finish_reason or "")
+            except Exception as e:  # SDK/网络错误统一上抛 LLMError
+                raise LLMError(f"chat 调用失败：{e}") from e
 
     def _complete_with_tools(self, messages, tools, tool_choice) -> ToolResponse:
         msgs = self._prepare_messages(messages)
-        try:
-            from openai import OpenAI
-        except ImportError:
-            return self._http_with_tools(msgs, tools, tool_choice)
-        try:
-            client = OpenAI(api_key=self.cfg.api_key, base_url=self.cfg.base_url)
-            resp = client.chat.completions.create(
-                model=self.cfg.model, messages=msgs, tools=tools,
-                tool_choice=tool_choice, temperature=self.cfg.temperature,
-                max_tokens=self.cfg.max_tokens,
-                extra_body=self._extra_body() or None)
-            choice = resp.choices[0]
-            msg = choice.message
-            return ToolResponse(
-                content=msg.content,
-                tool_calls=self._parse_tool_calls(msg.tool_calls or []),
-                reasoning_content=getattr(msg, "reasoning_content", "") or "",
-                finish_reason=choice.finish_reason or "")
-        except Exception as e:
-            raise LLMError(f"chat_with_tools 调用失败：{e}") from e
+        from game_rag_obs import get_tracer
+        with get_tracer().generation(
+                "llm.chat_with_tools", model=self.cfg.model, input=msgs,
+                metadata={"tool_choice": tool_choice,
+                          "tools": [t.get("function", {}).get("name")
+                                    for t in (tools or [])]}) as gen:
+            try:
+                from openai import OpenAI
+            except ImportError:
+                tr = self._http_with_tools(msgs, tools, tool_choice,
+                                           _with_usage=True)
+                gen.update(output=tr.content or "", usage=tr._usage)
+                return tr
+            try:
+                client = OpenAI(api_key=self.cfg.api_key,
+                                base_url=self.cfg.base_url)
+                resp = client.chat.completions.create(
+                    model=self.cfg.model, messages=msgs, tools=tools,
+                    tool_choice=tool_choice, temperature=self.cfg.temperature,
+                    max_tokens=self.cfg.max_tokens,
+                    extra_body=self._extra_body() or None)
+                choice = resp.choices[0]
+                msg = choice.message
+                calls = self._parse_tool_calls(msg.tool_calls or [])
+                gen.update(
+                    output=(msg.content or "")
+                    + (f"\n[tool_calls: {[c.name for c in calls]}]"
+                       if calls else ""),
+                    usage=self._extract_usage(resp))
+                return ToolResponse(
+                    content=msg.content,
+                    tool_calls=calls,
+                    reasoning_content=getattr(msg, "reasoning_content", "")
+                    or "",
+                    finish_reason=choice.finish_reason or "")
+            except Exception as e:
+                raise LLMError(f"chat_with_tools 调用失败：{e}") from e
 
     # ---- 原生 HTTP 回退（无 openai SDK 时）---- #
     def _http_post(self, payload: dict) -> dict:
@@ -319,16 +367,20 @@ class OpenAIClient(BaseLLMClient):
         except Exception as e:
             raise LLMError(f"HTTP 调用失败：{e}") from e
 
-    def _http_once(self, messages: list[dict]) -> tuple[str, str]:
+    def _http_once(self, messages: list[dict], _with_usage: bool = False):
         payload = {"model": self.cfg.model, "messages": messages,
                    "temperature": self.cfg.temperature,
                    "max_tokens": self.cfg.max_tokens, **self._extra_body()}
         data = self._http_post(payload)
         choice = data["choices"][0]
-        return (choice["message"].get("content") or "",
-                choice.get("finish_reason") or "")
+        text = choice["message"].get("content") or ""
+        finish = choice.get("finish_reason") or ""
+        if _with_usage:
+            return text, finish, self._extract_usage(data)
+        return text, finish
 
-    def _http_with_tools(self, messages, tools, tool_choice) -> ToolResponse:
+    def _http_with_tools(self, messages, tools, tool_choice,
+                         _with_usage: bool = False) -> ToolResponse:
         payload = {"model": self.cfg.model, "messages": messages,
                    "tools": tools, "tool_choice": tool_choice,
                    "temperature": self.cfg.temperature,
@@ -336,11 +388,14 @@ class OpenAIClient(BaseLLMClient):
         data = self._http_post(payload)
         choice = data["choices"][0]
         msg = choice["message"]
-        return ToolResponse(
+        tr = ToolResponse(
             content=msg.get("content"),
             tool_calls=self._parse_tool_calls(msg.get("tool_calls") or []),
             reasoning_content=msg.get("reasoning_content") or "",
             finish_reason=choice.get("finish_reason") or "")
+        # 附带 token 用量（供追踪层读取；不进入协议字段，故用私有属性承载）
+        tr._usage = self._extract_usage(data) if _with_usage else None
+        return tr
 
 
 # --------------------------------------------------------------------------- #

@@ -148,6 +148,34 @@ class RAGAgent:
 
     # ----------------------------- 主流程 ------------------------------- #
     def answer(self, conv_id: str, question: str, progress_cb=None) -> AgentAnswer:
+        """一次问答的对外入口。
+
+        这里只做一件额外的事：开一个 Langfuse「根 span」把整轮问答包起来，
+        使其下所有子步骤（意图识别 / 检索 / 工具调用 / 多次 LLM 生成）借助
+        OTEL 上下文自动嵌套成一棵完整调用树，并在 span 上挂 session_id=会话，
+        便于在看板按会话聚合。追踪未启用时该包装为 no-op，行为与从前完全一致。
+        """
+        from game_rag_obs import get_tracer
+        with get_tracer().span(
+                "agent.answer", input=question,
+                session_id=conv_id or "",
+                metadata={"kb": self.kb_id, "game": self.game_name}) as root:
+            ans = self._answer_impl(conv_id, question, progress_cb)
+            try:
+                root.update(
+                    output=ans.answer,
+                    metadata={"used_llm": ans.used_llm,
+                              "needs_clarification": ans.needs_clarification,
+                              "n_citations": len(ans.citations),
+                              "conversation_id": ans.conversation_id,
+                              "total_ms": ans.debug.get("timing", {})
+                              .get("total_ms")})
+            except Exception:  # noqa: BLE001
+                logger.debug("root span 更新失败", exc_info=True)
+            return ans
+
+    def _answer_impl(self, conv_id: str, question: str,
+                     progress_cb=None) -> AgentAnswer:
         """progress_cb(event: dict)：可选，用于把思考/检索过程实时推给前端（需求 5）。"""
         def emit(**ev):
             if progress_cb:

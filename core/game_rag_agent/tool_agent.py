@@ -352,14 +352,18 @@ class ToolCallingAgent:
         handler = self._handler(name)
         if handler is None:
             return f"未知工具：{name}"
-        try:
-            return handler(args)
-        except RetrievalError as e:
-            logger.warning("工具 %s 检索出错：%s", name, e)
-            return f"检索出错：{e}"
-        except Exception as e:  # 工具内部异常不应中断主循环
-            logger.warning("工具 %s 执行异常：%s", name, e, exc_info=True)
-            return f"工具执行出错：{e}"
+        from game_rag_obs import get_tracer
+        with get_tracer().tool(f"tool.{name}", input=args) as sp:
+            try:
+                obs = handler(args)
+            except RetrievalError as e:
+                logger.warning("工具 %s 检索出错：%s", name, e)
+                obs = f"检索出错：{e}"
+            except Exception as e:  # 工具内部异常不应中断主循环
+                logger.warning("工具 %s 执行异常：%s", name, e, exc_info=True)
+                obs = f"工具执行出错：{e}"
+            sp.update(output=obs, metadata={"obs_chars": len(obs or "")})
+            return obs
 
     def _t_list_categories(self) -> str:
         ov = self.store.categories_overview(top=40)
