@@ -149,6 +149,27 @@ class Retriever:
                  multi_round: Optional[bool] = None,
                  category_hint: Optional[str] = None,
                  use_advanced: Optional[bool] = None) -> RetrievalResult:
+        """混合检索对外入口：包一层 Langfuse retriever span（未启用则 no-op）。"""
+        from game_rag_obs import get_tracer
+        with get_tracer().retrieval(
+                "retrieve", input=resolved_query or query,
+                metadata={"category_hint": category_hint}) as sp:
+            res = self._retrieve_impl(query, resolved_query, multi_round,
+                                      category_hint, use_advanced)
+            try:
+                sp.update(
+                    output=[c.title for c in res.context.used][:8],
+                    metadata={"n_used": len(res.context.used),
+                              "intent": res.analysis.intent,
+                              "context_chars": len(res.context.text)})
+            except Exception:  # noqa: BLE001
+                pass
+            return res
+
+    def _retrieve_impl(self, query: str, resolved_query: Optional[str] = None,
+                       multi_round: Optional[bool] = None,
+                       category_hint: Optional[str] = None,
+                       use_advanced: Optional[bool] = None) -> RetrievalResult:
         rq = resolved_query or query
         analysis = self.analyzer.analyze(rq)
 

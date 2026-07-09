@@ -12,9 +12,21 @@ import logging
 import math
 import os
 import sys
+from pathlib import Path
 from typing import Optional
 
 logger = logging.getLogger("game_rag.embedder")
+
+# 从 .env 补入 GAME_RAG_MODELS_DIR（如果 os.environ 没有的话）
+for _p in [Path.cwd() / ".env", Path(__file__).resolve().parent.parent.parent / ".env"]:
+    if _p.exists():
+        for _line in _p.read_text(encoding="utf-8").splitlines():
+            _line = _line.strip()
+            if _line.startswith("GAME_RAG_MODELS_DIR=") and not os.environ.get("GAME_RAG_MODELS_DIR"):
+                _val = _line.split("=", 1)[1].strip().strip("\"'")
+                if _val:
+                    os.environ["GAME_RAG_MODELS_DIR"] = _val
+                    break
 
 # 模型缓存目录：默认尊重环境已有设置；仅当用户通过 GAME_RAG_MODELS_DIR
 # 指定本地缓存时才覆盖（跨平台，不再硬编码 Windows 的 D:\models）。
